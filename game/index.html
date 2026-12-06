@@ -19,7 +19,11 @@
     .levels button:disabled { opacity: .4; cursor: default; }
     .songs { display: flex; flex-wrap: wrap; gap: 8px; }
     .songs[hidden] { display: none; }
-    .songs .pill[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .songs .pill[aria-pressed="true"], .speeds .pill[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+    .speeds { display: flex; align-items: center; gap: 8px; }
+    .speeds[hidden] { display: none; }
+    .speeds .label { font-size: 14px; font-weight: 700; margin-right: 2px; }
+    .speeds .pill { flex: 1; min-width: 0; padding: 8px 4px; font-size: 14px; white-space: nowrap; }
     .sub { font-size: 14px; color: var(--muted); margin: 0; min-height: 2.8em; }
     .sub b { color: var(--ink); font-size: 17px; }
     .step { display: flex; align-items: center; gap: 12px; width: 100%; border: none; border-radius: 20px; padding: 16px 18px; font: inherit; font-size: 22px; font-weight: 700; color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.12); cursor: pointer; text-align: left; }
@@ -67,6 +71,7 @@
     <button id="btn-lv3" aria-pressed="false">🎵 うた</button>
   </div>
   <div class="songs" id="songs" role="group" aria-label="うたを えらぶ" hidden></div>
+  <div class="speeds" id="speeds" role="group" aria-label="うたの はやさ" hidden><span class="label">はやさ</span></div>
   <p class="sub" id="lead"></p>
 
   <button id="btn-q" class="step"><span class="n">1</span><span>もんだいを きく<small id="q-small"></small></span></button>
@@ -101,12 +106,12 @@
     <label class="opt"><input type="checkbox" id="opt-aec"><span>ブラウザのエコーキャンセルを使う<br><span class="note">端末の機能で出題音を消します。歌声まで削る機種があります（標準：切）</span></span></label>
     <p class="note">まず「何もうたわずに ②→③」を試すと、出題音だけで誤判定しないか確認できます。</p>
   </details>
-  <p class="note"><span id="ver">hamori-game 検証版 0.3.0</span> ・ 録音した声は端末の外に出ません</p>
+  <p class="note"><span id="ver">hamori-game 検証版 0.4.0</span> ・ 録音した声は端末の外に出ません</p>
 </main>
 
 <script type="module">
 import { analyseTake, foldedCents } from './judge.js';
-import { allQuestions, makeQuestion, pickQuestion, midiToHz } from './questions.js';
+import { allQuestions, makeQuestion, pickQuestion, midiToHz, SONG_SPEEDS, DEFAULT_SPEED } from './questions.js';
 
 // ピッチ検出と録音用 worklet は hamori-toy のものを使う（コピーを持たない）。
 //  - 配信先: workflow が hamori-toy/app の pitch.js と recorder-worklet.js をこのフォルダへ置く
@@ -126,23 +131,29 @@ const LEVEL_IDS = [1, 2, 3];
 const $ = (id) => document.getElementById(id);
 const el = {
   q: $('btn-q'), next: $('btn-next'), rec: $('btn-rec'), score: $('btn-score'), say: $('btn-say'),
-  lv: { 1: $('btn-lv1'), 2: $('btn-lv2'), 3: $('btn-lv3') }, songs: $('songs'), hintGrid: $('hint-grid'),
+  lv: { 1: $('btn-lv1'), 2: $('btn-lv2'), 3: $('btn-lv3') }, songs: $('songs'), speeds: $('speeds'), hintGrid: $('hint-grid'),
   lead: $('lead'), qSmall: $('q-small'), status: $('status'), progress: $('progress'),
   result: $('result'), scoreNum: $('score'), verdict: $('verdict'), curve: $('curve'), diag: $('diag'),
   notch: $('opt-notch'), aec: $('opt-aec'), speak: $('opt-speak'),
 };
-const state = { ctx: null, workletReady: false, busy: false, heard: false, take: null, wave: null, level: 1, q: null, lastSpeech: '' };
+// うたの速さは端末に覚えておく（使えないときは標準で動く）
+const SPEED_KEY = 'hamori-game.speed.v1';
+function loadSpeed() { try { const v = localStorage.getItem(SPEED_KEY); return SONG_SPEEDS.some((x) => x.id === v) ? v : DEFAULT_SPEED; } catch (_) { return DEFAULT_SPEED; } }
+function saveSpeed(v) { try { localStorage.setItem(SPEED_KEY, v); } catch (_) { /* 保存できなくても続ける */ } }
+const state = { ctx: null, workletReady: false, busy: false, heard: false, take: null, wave: null, level: 1, q: null, lastSpeech: '', speed: loadSpeed() };
 
 // ---------- 問題 ----------
 function setQuestion(q) {
   state.q = q; state.level = q.level; state.heard = false; state.take = null;
   for (const k of LEVEL_IDS) el.lv[k].setAttribute('aria-pressed', String(k === q.level));
-  el.songs.hidden = !q.key;
+  el.songs.hidden = !q.key; el.speeds.hidden = !q.key;
+  for (const b of el.speeds.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.speed === state.speed));
   for (const sb of el.songs.children) sb.setAttribute('aria-pressed', String(sb.dataset.id === q.id));
   const b = (t) => { const e = document.createElement('b'); e.textContent = t; return e; };
   if (q.key) {
     el.lead.replaceChildren('もんだいは ', b(`${q.icon} ${q.name}`), `（はじめの ところ・${q.notes.map((n) => n.name).join(' ')}）。おてほんの どれかの ように 音を かさねたら ハモリ成功。`);
-    el.qSmall.textContent = `${q.name}の はじめが ながれます（${Math.round(q.seconds)} 秒）`;
+    const sp = SONG_SPEEDS.find((x) => x.id === q.speed);
+    el.qSmall.textContent = `${q.name}の はじめが ながれます（${sp ? sp.label.replace(/^\S+\s/, '') : ''}・${Math.round(q.seconds)} 秒）`;
   } else {
     const len = q.notes.length > 1 ? `${q.notes[0].seconds} 秒ずつ` : `${q.seconds} 秒`;
     el.lead.replaceChildren('もんだいの音は ', b(q.name), `（${len}）。おてほんの どれかの ように 音を かさねたら ハモリ成功。`);
@@ -246,6 +257,7 @@ function refreshButtons() {
   for (const b of el.hintGrid.children) b.disabled = state.busy || !detectPitch;
   for (const k of LEVEL_IDS) el.lv[k].disabled = state.busy;
   for (const sb of el.songs.children) sb.disabled = state.busy;
+  for (const b of el.speeds.querySelectorAll('button')) b.disabled = state.busy;
   el.rec.disabled = state.busy || !state.heard;
   el.score.disabled = state.busy || !state.take;
   el.say.disabled = state.busy;
@@ -297,15 +309,26 @@ async function playHint(h, btn) {
 
 el.next.addEventListener('click', () => {
   if (state.busy) return;
-  setQuestion(pickQuestion(state.level, state.q ? state.q.id : null));
+  setQuestion(pickQuestion(state.level, state.q ? state.q.id : null, Math.random, state.speed));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
-for (const k of LEVEL_IDS) el.lv[k].addEventListener('click', () => { if (!state.busy && state.level !== k) setQuestion(k === 3 ? allQuestions(3)[0] : pickQuestion(k)); });
+for (const k of LEVEL_IDS) el.lv[k].addEventListener('click', () => { if (!state.busy && state.level !== k) setQuestion(k === 3 ? allQuestions(3, state.speed)[0] : pickQuestion(k)); });
 // うたの一覧（えらぶと、そのうたが問題になる）
 el.songs.replaceChildren(...allQuestions(3).map((sq) => {
   const btn = document.createElement('button'); btn.className = 'pill'; btn.dataset.id = sq.id; btn.textContent = `${sq.icon} ${sq.name}`;
   btn.setAttribute('aria-pressed', 'false');
-  btn.addEventListener('click', () => { if (!state.busy) setQuestion(makeQuestion(3, sq.key)); });
+  btn.addEventListener('click', () => { if (!state.busy) setQuestion(makeQuestion(3, sq.key, state.speed)); });
+  return btn;
+}));
+// うたの速さ（えらぶと、いまのうたをその速さで作り直す。録音はやり直し）
+el.speeds.append(...SONG_SPEEDS.map((sp) => {
+  const btn = document.createElement('button'); btn.className = 'pill'; btn.dataset.speed = sp.id; btn.textContent = sp.label;
+  btn.setAttribute('aria-pressed', 'false');
+  btn.addEventListener('click', () => {
+    if (state.busy || state.speed === sp.id) return;
+    state.speed = sp.id; saveSpeed(sp.id);
+    if (state.q && state.q.key) setQuestion(makeQuestion(3, state.q.key, sp.id));
+  });
   return btn;
 }));
 
@@ -425,7 +448,7 @@ function showResult(r, take) {
   const pct = (v) => Math.round(v * 100) + '%';
   const sign = (v) => (v >= 0 ? '+' : '') + Math.round(v);
   const rows = [
-    ['もんだい', `${q.levelName}・${q.name}`],
+    ['もんだい', `${q.levelName}・${q.name}` + (q.speed ? `（1 拍 ${q.beat} 秒）` : '')],
     ['声が検出できた割合', pct(r.voicedRatio)],
     ...(r.segments.length <= 2
       ? r.segments.map((s) => [`${s.note.name}（${s.note.fRef.toFixed(1)} Hz）のときの声`,
@@ -474,8 +497,8 @@ el.score.addEventListener('click', async () => {
 el.say.addEventListener('click', () => { if (state.lastSpeech) speak(state.lastSpeech); });
 
 // ---------- はじめに ----------
-// テスト・確認用: 問題を指定する（window.__game.set(1, [60]) でレベル 1 のド、set(2, [60, 62]) でレベル 2 のド→レ、set(3, 'kaeru') でうた）
-window.__game = { set: (level, spec) => setQuestion(makeQuestion(level, spec)), get question() { return state.q; } };
+// テスト・確認用: 問題を指定する（window.__game.set(1, [60]) でレベル 1 のド、set(2, [60, 62]) でレベル 2 のド→レ、set(3, 'kaeru') でうた。うたはいまの速さで）
+window.__game = { set: (level, spec) => setQuestion(makeQuestion(level, spec, state.speed)), get question() { return state.q; } };
 setQuestion(pickQuestion(1));
 if (!detectPitch) el.status.textContent = 'よみこみに しっぱいしました（pitch.js が見つかりません）';
 

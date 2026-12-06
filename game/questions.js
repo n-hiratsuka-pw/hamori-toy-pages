@@ -3,7 +3,7 @@
 // 音はすべてハ長調（ドレミファソラシ）の中で考える。♯ は出てこない。
 //  レベル 1: 1 音を 3 秒のばす。出題音は ド レ ミ ファ ソ ラ（C4〜A4）からランダム。
 //  レベル 2: 途中で音が変わる。となり合う 2 音を 2 秒ずつ（ド→レ、ミ→レ など 10 通り）からランダム。
-//  うた（レベル 3）: 童謡のはじめのフレーズ。1 拍 0.9 秒（テンポ約 67）。一覧からえらべる。
+//  うた（レベル 3）: 童謡のはじめのフレーズ。一覧からえらべる。速さは 3 段階（SONG_SPEEDS。標準は 1 拍 0.9 秒）。
 //
 // ハモリ（お手本のパターン。どれを歌っても当たり。オクターブ違いも当たり）
 //  上 3ど: 音階で 2 つ上（ド→ミ、レ→ファ）   上 5ど: 4 つ上（ド→ソ）
@@ -39,7 +39,14 @@ for (let i = 0; i + 1 < ROOTS.length; i++) { PAIRS.push([ROOTS[i], ROOTS[i + 1]]
 
 // うた: はじめのフレーズだけ。[MIDI 番号, 拍数]。旋律は古くから伝わる外国の民謡・童謡で、歌詞は入れない。
 // シ を含む旋律は入れない（シ の 5 度上が音階の中で濁るため）。
-export const BEAT = 0.9; // 1 拍の長さ（秒）
+export const SONG_SPEEDS = [
+  { id: 'slow', label: '🐢 ゆっくり', beat: 1.2 },  // テンポ 50
+  { id: 'normal', label: 'ふつう', beat: 0.9 },     // テンポ 約 67
+  { id: 'fast', label: '🐇 はやい', beat: 0.7 },    // テンポ 約 86
+];
+export const DEFAULT_SPEED = 'normal';
+export const BEAT = SONG_SPEEDS.find((x) => x.id === DEFAULT_SPEED).beat; // 標準の 1 拍の長さ（秒）
+const beatOf = (speed) => (SONG_SPEEDS.find((x) => x.id === speed) || SONG_SPEEDS.find((x) => x.id === DEFAULT_SPEED)).beat;
 const C = 60, D = 62, E = 64, F = 65, G = 67, A = 69;
 export const SONGS = [
   { key: 'kaeru', title: 'かえるのうた', icon: '🐸', notes: [[C, 1], [D, 1], [E, 1], [F, 1], [E, 1], [D, 1], [C, 1]] },
@@ -52,11 +59,14 @@ export const SONGS = [
 export const LEVELS = {
   1: { id: 1, name: 'レベル 1', tol: 40, items: ROOTS.map((m) => ({ notes: [[m, 3.0]] })) },
   2: { id: 2, name: 'レベル 2', tol: 40, items: PAIRS.map((p) => ({ notes: p.map((m) => [m, 2.0]) })) },
-  3: { id: 3, name: 'うた', tol: 40, items: SONGS.map((s) => ({ key: s.key, title: s.title, icon: s.icon, notes: s.notes.map(([m, beats]) => [m, beats * BEAT]) })) },
+  3: { id: 3, name: 'うた', tol: 40, items: SONGS.map((s) => ({ key: s.key, title: s.title, icon: s.icon, beats: s.notes })) },
 };
 
-function build(lv, item) {
-  const notes = item.notes.map(([midi, seconds]) => {
+function build(lv, item, speed) {
+  // うたは拍数で持ち、速さに合わせて秒にする
+  const beat = item.beats ? beatOf(speed) : null;
+  const seq = item.beats ? item.beats.map(([m, beats]) => [m, beats * beat]) : item.notes;
+  const notes = seq.map(([midi, seconds]) => {
     const harm = HARMONIES.map((h) => ({ id: h.id, midi: diatonic(midi, h.steps) }));
     const targets = []; // 当たりの音程（出題音からのセント。オクターブを畳んで 0〜1200）。同じ音名はまとめる
     for (const h of harm) {
@@ -69,6 +79,7 @@ function build(lv, item) {
   return {
     id: `${lv.id}:${item.key || midis.join('-')}`, level: lv.id, levelName: lv.name, tol: lv.tol,
     key: item.key || null, title: item.title || null, icon: item.icon || null,
+    speed: item.beats ? (SONG_SPEEDS.some((x) => x.id === speed) ? speed : DEFAULT_SPEED) : null, beat,
     notes, seconds: notes.reduce((s, n) => s + n.seconds, 0),
     name: item.title || notes.map((n) => n.name).join('→'),
     // お手本のパターン: 出題音の 1 音ごとに重ねる音
@@ -79,20 +90,20 @@ function build(lv, item) {
   };
 }
 
-/** そのレベルの問題をすべて作る */
-export function allQuestions(levelId) { const lv = LEVELS[levelId]; return lv.items.map((it) => build(lv, it)); }
+/** そのレベルの問題をすべて作る。speed はうたの速さ（SONG_SPEEDS の id。レベル 1・2 では使わない） */
+export function allQuestions(levelId, speed = DEFAULT_SPEED) { const lv = LEVELS[levelId]; return lv.items.map((it) => build(lv, it, speed)); }
 
-/** レベル 1・2 の問題を出題音の並びから作る（例: makeQuestion(2, [60, 62]) ＝ ド→レ）。うたは key で（makeQuestion(3, 'kaeru')） */
-export function makeQuestion(levelId, spec) {
+/** レベル 1・2 の問題を出題音の並びから作る（例: makeQuestion(2, [60, 62]) ＝ ド→レ）。うたは key で（makeQuestion(3, 'kaeru', 'slow')） */
+export function makeQuestion(levelId, spec, speed = DEFAULT_SPEED) {
   const want = Array.isArray(spec) ? `${levelId}:${spec.join('-')}` : `${levelId}:${spec}`;
-  const q = allQuestions(levelId).find((x) => x.id === want);
+  const q = allQuestions(levelId, speed).find((x) => x.id === want);
   if (!q) throw new Error(`問題がない: ${want}`);
   return q;
 }
 
 /** ランダムに 1 問えらぶ。直前と同じ問題は続けて出さない */
-export function pickQuestion(levelId, prevId = null, rand = Math.random) {
-  const all = allQuestions(levelId);
+export function pickQuestion(levelId, prevId = null, rand = Math.random, speed = DEFAULT_SPEED) {
+  const all = allQuestions(levelId, speed);
   const pool = all.filter((q) => q.id !== prevId);
   const list = pool.length ? pool : all;
   return list[Math.floor(rand() * list.length) % list.length];
