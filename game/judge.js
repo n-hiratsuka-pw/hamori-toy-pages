@@ -114,14 +114,14 @@ export function verdictOf(voicedRatio, hitRatio, unisonRatio) {
 /**
  * 1 音のうち、判定に使う範囲を決める。
  *  - 最初の音: 歌い出しの猶予として、頭の 0.7 秒（短い音はその半分）を入れない
- *  - 2 音目以降: 音が変わった直後を入れない（音の長さの 4 割。0.3〜0.6 秒）
+ *  - 2 音目以降: 音が変わった直後を入れない（音の長さの 4 割。0.22〜0.6 秒）
  *  - 次の音がある場合: 終わりの 0.1 秒（1.5 秒より短い音は 0.05 秒）を入れない
- *  - 0.6 秒より短い音は判定しない（うたの 8 分音符など）
+ *  - 0.5 秒より短い音は判定しない（うたの 8 分音符など）
  * @returns {{ judged: boolean, skip: number, tail: number }}
  */
 export function judgeWindow(seconds, index, count) {
-  if (seconds < 0.6) return { judged: false, skip: 0, tail: 0 };
-  const skip = index === 0 ? Math.min(0.7, seconds * 0.5) : Math.max(0.3, Math.min(0.6, seconds * 0.4));
+  if (seconds < 0.5) return { judged: false, skip: 0, tail: 0 };
+  const skip = index === 0 ? Math.min(0.7, seconds * 0.5) : Math.max(0.22, Math.min(0.6, seconds * 0.4));
   const tail = index < count - 1 ? (seconds >= 1.5 ? 0.1 : 0.05) : 0;
   return { judged: true, skip, tail };
 }
@@ -165,4 +165,91 @@ export function analyseTake({ pcm, sampleRate: sr, toneOffset, notes, tol = 40, 
     segments, useNotch,
     levels: { raw, rest, ref: Math.sqrt(Math.max(0, raw * raw - rest * rest)) }, // ref: 出題音の回り込み（目安）
   };
+}
+
+/**
+ * 録音に回り込んだ出題音の「鳴り始め」を探し、録音の中で出題音が始まった時刻を返す（音のずれの自動測定）。
+ *
+ * 歌う人は、スピーカーから実際に聞こえた出題音に合わせて歌う。その出題音もマイクに入り、声と同じ遅れで
+ * 録音される。だから録音の中の出題音の鳴り始めが、声を重ねるときの正しい基準になる。
+ * ブラウザが返す遅れの値（outputLatency など）にはマイク側の遅れが入っておらず、端末によっては大きくずれる。
+ *
+ * 方法: 出題音の周波数だけを取り出した強さ（複素復調＋三角窓の平滑）を 0.5 ms ごとに求め、
+ *  1) 出題音の前の静かな部分（雑音）と、出題音が鳴っている部分の強さの比が 18 dB 以上あるか確かめる
+ *  2) 雑音と鳴っている強さの中間（対数）を最初に超えた時刻を大まかな鳴り始めとする
+ *  3) その直後 0.05〜0.15 秒の強さの半分を超えた時刻を求め、立ち上がり（rampSec）の半分を引く
+ *  4) 見つけた音が本当に出題音の高さか確かめる。鳴り始めの 0.08〜0.2 秒後を、長い三角窓（±40 ms）で
+ *     出題音の周波数に合わせて取り出し、その位相が回る速さ（＝周波数の差）が 4 Hz 以内であること。
+ *     イヤホンで回り込みが無いときに、ほかの高さで歌った声の立ち上がりを出題音と取り違えないため。
+ *     長い窓にするのは、回り込みより大きい声が近い高さ（例：ラに対するド）で重なっても影響を受けにくくするため
+ * 回り込みが小さい（イヤホン、エコーキャンセル）ときは ok: false を返す。呼ぶ側は見積もりを使う。
+ *
+ * @param pcm, sampleRate  録音
+ * @param fRef             最初の出題音の周波数
+ * @param tExpect          ずれがゼロなら出題音が始まるはずの、録音の中の時刻（秒）
+ * @param o.maxLate        探す範囲（tExpect から何秒後まで）
+ * @param o.rampSec        出題音の立ち上がりの長さ（アプリは 0.04 秒で直線的に大きくする）
+ * @returns {{ ok: boolean, offset: number|null, snrDb: number, reason: string }}
+ */
+export function findToneOnset(pcm, sr, fRef, tExpect, { maxLate = 0.8, rampSec = 0.04 } = {}) {
+  const fail = (reason, snrDb = 0) => ({ ok: false, offset: null, snrDb, reason });
+  const noiseFrom = Math.max(0, tExpect - 0.28), noiseTo = tExpect - 0.03;
+  if (noiseTo - noiseFrom < 0.08) return fail('出題音の前の録音が短い');
+  const L = Math.max(8, Math.round(sr * 4 / fRef));   // 4 周期の箱型窓を 2 回（三角窓）
+  const a = Math.max(0, Math.floor(noiseFrom * sr) - 2 * L);
+  const b = Math.min(pcm.length, Math.ceil((tExpect + maxLate + 0.25) * sr) + 2 * L);
+  if (b - a < 4 * L) return fail('録音が短い');
+  const n = b - a, w = 2 * Math.PI * fRef / sr;
+  const re = new Float64Array(n + 1), im = new Float64Array(n + 1); // 1 回目の累積和
+  for (let i = 0; i < n; i++) { const v = pcm[a + i], ph = w * (a + i); re[i + 1] = re[i] + v * Math.cos(ph); im[i + 1] = im[i] + v * Math.sin(ph); }
+  const re1 = new Float64Array(n + 1), im1 = new Float64Array(n + 1);  // 箱型窓 1 回目の値の累積和
+  for (let i = 0; i < n; i++) {
+    const j0 = Math.max(0, i - L + 1);
+    re1[i + 1] = re1[i] + (re[i + 1] - re[j0]) / L; im1[i + 1] = im1[i] + (im[i + 1] - im[j0]) / L;
+  }
+  const delay = L - 1;                    // 2 回の箱型窓の遅れ（中心に戻す）
+  const step = Math.max(1, Math.round(sr / 2000));
+  const times = [], env = [];
+  for (let i = 2 * L; i < n; i += step) {
+    const r = (re1[i + 1] - re1[i + 1 - L]) / L, q = (im1[i + 1] - im1[i + 1 - L]) / L;
+    times.push((a + i - delay) / sr); env.push(Math.hypot(r, q));
+  }
+  const pick = (t0, t1) => { const v = []; for (let k = 0; k < times.length; k++) if (times[k] >= t0 && times[k] <= t1) v.push(env[k]); return v; };
+  const pct = (v, p) => { if (!v.length) return 0; const s = v.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+  const noise = Math.max(1e-9, pct(pick(noiseFrom, noiseTo), 0.5));
+  const loud = pct(pick(tExpect, tExpect + maxLate), 0.95);
+  const snrDb = 20 * Math.log10(loud / noise);
+  if (snrDb < 18) return fail('出題音の回り込みが小さい', snrDb);
+  const firstAbove = (from, thr, hold) => {
+    for (let k = 0; k < times.length; k++) {
+      if (times[k] < from || env[k] < thr) continue;
+      let stay = true;
+      for (let m = k; m < times.length && times[m] < times[k] + hold; m++) if (env[m] < thr) { stay = false; break; }
+      if (stay) return k;
+    }
+    return -1;
+  };
+  const k1 = firstAbove(tExpect - 0.05, Math.sqrt(noise * loud), 0.02);
+  if (k1 < 0 || times[k1] > tExpect + maxLate) return fail('鳴り始めが見つからない', snrDb);
+  const plateau = pct(pick(times[k1] + 0.05, times[k1] + 0.15), 0.5);
+  const k2 = firstAbove(times[k1] - 0.05, plateau * 0.5, 0.01);
+  if (k2 < 0) return fail('鳴り始めが見つからない', snrDb);
+  let t = times[k2];
+  if (k2 > 0 && env[k2] > env[k2 - 1]) t = times[k2 - 1] + (times[k2] - times[k2 - 1]) * (plateau * 0.5 - env[k2 - 1]) / (env[k2] - env[k2 - 1]);
+  const offset = t - rampSec / 2;
+  if (offset < tExpect - 0.05 || offset > tExpect + maxLate) return fail('鳴り始めが範囲の外', snrDb);
+  // 4) 出題音の高さか確かめる
+  const half = Math.round(0.04 * sr), hop = 0.005;
+  let cr = 0, ci = 0, pr = 0, pi = 0, first = true;
+  for (let c = offset + 0.08; c <= offset + 0.2 + 1e-9; c += hop) {
+    const ic = Math.round(c * sr);
+    if (ic - half < 0 || ic + half >= pcm.length) break;
+    let r = 0, q = 0;
+    for (let m = -half; m <= half; m++) { const v = pcm[ic + m] * (1 - Math.abs(m) / half), ph = w * (ic + m); r += v * Math.cos(ph); q -= v * Math.sin(ph); }
+    if (!first) { cr += r * pr + q * pi; ci += q * pr - r * pi; }
+    pr = r; pi = q; first = false;
+  }
+  const freqDiff = Math.abs(Math.atan2(ci, cr)) / (2 * Math.PI * hop);
+  if (!(freqDiff <= 4)) return fail(`見つけた音が出題音の高さでない（${freqDiff.toFixed(0)} Hz ちがう）`, snrDb);
+  return { ok: true, offset, snrDb, freqDiff, reason: '' };
 }

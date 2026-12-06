@@ -3,11 +3,11 @@
 // 音はすべてハ長調（ドレミファソラシ）の中で考える。♯ は出てこない。
 //  レベル 1: 1 音を 3 秒のばす。出題音は ド レ ミ ファ ソ ラ（C4〜A4）からランダム。
 //  レベル 2: 途中で音が変わる。となり合う 2 音を 2 秒ずつ（ド→レ、ミ→レ など 10 通り）からランダム。
-//  うた（レベル 3）: 童謡のはじめのフレーズ。一覧からえらべる。速さは 3 段階（SONG_SPEEDS。標準は 1 拍 0.9 秒）。
+//  うた（レベル 3）: 童謡のはじめのフレーズ。一覧からえらべる。速さは 3 段階（SONG_SPEEDS。標準は 1 拍 0.7 秒）。
 //
-// ハモリ（お手本のパターン。どれを歌っても当たり。オクターブ違いも当たり）
-//  上 3ど: 音階で 2 つ上（ド→ミ、レ→ファ）   上 5ど: 4 つ上（ド→ソ）
-//  下 3ど: 2 つ下（ド→ラ、ミ→ド）           下 4ど: 3 つ下（ド→ソ。上 5ど と同じ音名で 1 オクターブ下）
+// ハモリ（お手本のパターン。どれを歌っても当たり。オクターブ違いも当たり）。画面の名前はひらがな
+//  うえ はもり（3 ど うえ）: 音階で 2 つ上（ド→ミ、レ→ファ）   もっと うえ（5 ど うえ）: 4 つ上（ド→ソ）
+//  した はもり（3 ど した）: 2 つ下（ド→ラ、ミ→ド）           もっと した（4 ど した）: 3 つ下（ド→ソ。5 ど うえ と同じ音名で 1 オクターブ下）
 
 const NOTE_NAMES = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
 const SCALE = [0, 2, 4, 5, 7, 9, 11]; // ハ長調
@@ -27,10 +27,10 @@ export function diatonic(midi, steps) {
 }
 
 export const HARMONIES = [
-  { id: 'up3', label: '上 3ど', steps: 2 },
-  { id: 'up5', label: '上 5ど', steps: 4 },
-  { id: 'down3', label: '下 3ど', steps: -2 },
-  { id: 'down4', label: '下 4ど', steps: -3 },
+  { id: 'up3', label: 'うえ はもり', interval: '3ど うえ', steps: 2 },
+  { id: 'up5', label: 'もっと うえ', interval: '5ど うえ', steps: 4 },
+  { id: 'down3', label: 'した はもり', interval: '3ど した', steps: -2 },
+  { id: 'down4', label: 'もっと した', interval: '4ど した', steps: -3 },
 ];
 
 const ROOTS = [60, 62, 64, 65, 67, 69]; // ド レ ミ ファ ソ ラ（C4〜A4）
@@ -40,9 +40,9 @@ for (let i = 0; i + 1 < ROOTS.length; i++) { PAIRS.push([ROOTS[i], ROOTS[i + 1]]
 // うた: はじめのフレーズだけ。[MIDI 番号, 拍数]。旋律は古くから伝わる外国の民謡・童謡で、歌詞は入れない。
 // シ を含む旋律は入れない（シ の 5 度上が音階の中で濁るため）。
 export const SONG_SPEEDS = [
-  { id: 'slow', label: '🐢 ゆっくり', beat: 1.2 },  // テンポ 50
-  { id: 'normal', label: 'ふつう', beat: 0.9 },     // テンポ 約 67
-  { id: 'fast', label: '🐇 はやい', beat: 0.7 },    // テンポ 約 86
+  { id: 'slow', label: '🐢 ゆっくり', beat: 0.9 },  // テンポ 約 67（v0.4.0 の ふつう）
+  { id: 'normal', label: 'ふつう', beat: 0.7 },     // テンポ 約 86（v0.4.0 の はやい）
+  { id: 'fast', label: '🐇 はやい', beat: 0.55 },   // テンポ 約 109
 ];
 export const DEFAULT_SPEED = 'normal';
 export const BEAT = SONG_SPEEDS.find((x) => x.id === DEFAULT_SPEED).beat; // 標準の 1 拍の長さ（秒）
@@ -51,7 +51,7 @@ const C = 60, D = 62, E = 64, F = 65, G = 67, A = 69;
 export const SONGS = [
   { key: 'kaeru', title: 'かえるのうた', icon: '🐸', notes: [[C, 1], [D, 1], [E, 1], [F, 1], [E, 1], [D, 1], [C, 1]] },
   { key: 'bunbun', title: 'ぶんぶんぶん', icon: '🐝', notes: [[G, 1], [F, 1], [E, 2], [D, 0.5], [E, 0.5], [F, 0.5], [D, 0.5], [C, 2]] },
-  { key: 'kirakira', title: 'きらきらぼし', icon: '⭐', notes: [[C, 1], [C, 1], [G, 1], [G, 1], [A, 1], [A, 1], [G, 2]] },
+  { key: 'kirakira', title: 'きらきらぼし', icon: '⭐', notes: [[C, 1], [C, 1], [G, 1], [G, 1], [A, 1], [A, 1], [G, 2], [F, 1], [F, 1], [E, 1], [E, 1], [D, 1], [D, 1], [C, 2]] },
   { key: 'chocho', title: 'ちょうちょう', icon: '🦋', notes: [[G, 1], [E, 1], [E, 2], [F, 1], [D, 1], [D, 2]] },
   { key: 'mary', title: 'メリーさんのひつじ', icon: '🐑', notes: [[E, 1.5], [D, 0.5], [C, 1], [D, 1], [E, 1], [E, 1], [E, 2]] },
 ];
@@ -84,7 +84,7 @@ function build(lv, item, speed) {
     name: item.title || notes.map((n) => n.name).join('→'),
     // お手本のパターン: 出題音の 1 音ごとに重ねる音
     hints: HARMONIES.map((h, i) => ({
-      id: h.id, label: h.label, midis: notes.map((n) => n.harm[i].midi),
+      id: h.id, label: h.label, interval: h.interval, midis: notes.map((n) => n.harm[i].midi),
       name: notes.map((n) => noteName(n.harm[i].midi)).join('→'),
     })),
   };

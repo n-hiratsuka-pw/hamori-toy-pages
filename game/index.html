@@ -30,6 +30,12 @@
     .step:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.12); }
     .step:disabled { opacity: .35; box-shadow: none; cursor: default; }
     .step.busy:disabled { opacity: 1; }
+    /* 鳴っている・録音しているボタンは、もう一度押すと止まる */
+    .step small.stop { display: none; }
+    .step.busy small { display: none; }
+    .step.busy small.stop { display: block; font-weight: 700; }
+    .hints .pill.playing span { display: none; }
+    .hints .pill.playing::after { content: '■ とめる'; display: block; font-size: 13px; font-weight: 700; }
     .step .n { width: 40px; height: 40px; flex: none; border-radius: 50%; background: rgba(255,255,255,.3); display: grid; place-items: center; font-size: 20px; }
     .step small { display: block; font-size: 13px; font-weight: 400; opacity: .95; }
     #btn-q { background: var(--q); } #btn-rec { background: var(--rec); } #btn-score { background: var(--score); color: var(--ink); }
@@ -47,7 +53,7 @@
     .hints .pill span { font-size: 13px; color: var(--muted); }
     .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
     .bar > div { height: 100%; width: 0; background: var(--ink); }
-    #status { min-height: 1.4em; font-size: 15px; margin: 0; }
+    #status { min-height: 1.4em; font-size: 16px; font-weight: 700; margin: 0; }
     .panel { background: var(--panel); border-radius: 18px; padding: 16px; }
     #result[hidden] { display: none; }
     .score-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
@@ -59,6 +65,7 @@
     td { padding: 5px 0; border-top: 1px solid var(--line); } td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
     details { font-size: 14px; } summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
     label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; } label.opt input { width: 22px; height: 22px; flex: none; margin: 0; }
+    .opt-range { padding: 8px 0; } .opt-range input { width: 100%; } .opt-range output { font-weight: 700; font-variant-numeric: tabular-nums; }
     .note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
   </style>
 </head>
@@ -74,15 +81,15 @@
   <div class="speeds" id="speeds" role="group" aria-label="うたの はやさ" hidden><span class="label">はやさ</span></div>
   <p class="sub" id="lead"></p>
 
-  <button id="btn-q" class="step"><span class="n">1</span><span>もんだいを きく<small id="q-small"></small></span></button>
+  <button id="btn-q" class="step"><span class="n">1</span><span>もんだいを きく<small id="q-small"></small><small class="stop">■ おすと とまる</small></span></button>
 
   <section class="hints" aria-label="おてほん">
     <h2>💡 おてほん（どれを うたっても あたり）</h2>
     <div class="grid" id="hint-grid"></div>
   </section>
 
-  <button id="btn-rec" class="step" disabled><span class="n">2</span><span>ハモる<small>音が ながれている あいだ うたう（ろくおん）</small></span></button>
-  <button id="btn-score" class="step" disabled><span class="n">3</span><span>さいてん<small>かさねた音を きいて 点数を みる</small></span></button>
+  <button id="btn-rec" class="step" disabled><span class="n">2</span><span>ハモる<small>音が ながれている あいだ うたう（ろくおん）</small><small class="stop">■ おすと やめる</small></span></button>
+  <button id="btn-score" class="step" disabled><span class="n">3</span><span>さいてん<small>かさねた音を きいて 点数を みる</small><small class="stop">■ おすと とめて 点数を みる</small></span></button>
   <button id="btn-next" class="pill" style="align-self:flex-start">🎲 つぎの もんだい</button>
 
   <div class="bar" aria-hidden="true"><div id="progress"></div></div>
@@ -103,14 +110,18 @@
     <summary>検証用の設定（保護者用）</summary>
     <label class="opt"><input type="checkbox" id="opt-speak" checked><span>点数を声でよみあげる<br><span class="note">端末に入っている読み上げの声を使います。声の種類は端末によって変わります（標準：入）</span></span></label>
     <label class="opt"><input type="checkbox" id="opt-notch" checked><span>出題音をけずって判定する<br><span class="note">スピーカーの音がマイクに入っても、声だけを見ます（標準：入）</span></span></label>
-    <label class="opt"><input type="checkbox" id="opt-aec"><span>ブラウザのエコーキャンセルを使う<br><span class="note">端末の機能で出題音を消します。歌声まで削る機種があります（標準：切）</span></span></label>
+    <label class="opt"><input type="checkbox" id="opt-aec"><span>ブラウザのエコーキャンセルを使う<br><span class="note">端末の機能で出題音を消します。歌声まで削る機種があります。入にすると、ずれの自動測定は使えません（標準：切）</span></span></label>
+    <label class="opt"><input type="checkbox" id="opt-autolag" checked><span>音のずれを自動で はかる<br><span class="note">マイクに入った出題音から、声が録音に入るまでの遅れを毎回はかって合わせます。イヤホンのときなど、はかれないときは下の値を使います（標準：入）</span></span></label>
+    <div class="opt-range"><label for="opt-lag">ずれの調整（はかれないとき）：<output id="opt-lag-out">0 ms</output></label>
+      <input type="range" id="opt-lag" min="-200" max="400" step="10" value="0">
+      <span class="note">③ で自分の声が遅れて聞こえるなら ＋ に、早く聞こえるなら − にします。端末に保存されます</span></div>
     <p class="note">まず「何もうたわずに ②→③」を試すと、出題音だけで誤判定しないか確認できます。</p>
   </details>
-  <p class="note"><span id="ver">hamori-game 検証版 0.4.0</span> ・ 録音した声は端末の外に出ません</p>
+  <p class="note"><span id="ver">hamori-game 検証版 0.5.0</span> ・ 録音した声は端末の外に出ません</p>
 </main>
 
 <script type="module">
-import { analyseTake, foldedCents } from './judge.js';
+import { analyseTake, foldedCents, findToneOnset } from './judge.js';
 import { allQuestions, makeQuestion, pickQuestion, midiToHz, SONG_SPEEDS, DEFAULT_SPEED } from './questions.js';
 
 // ピッチ検出と録音用 worklet は hamori-toy のものを使う（コピーを持たない）。
@@ -134,13 +145,20 @@ const el = {
   lv: { 1: $('btn-lv1'), 2: $('btn-lv2'), 3: $('btn-lv3') }, songs: $('songs'), speeds: $('speeds'), hintGrid: $('hint-grid'),
   lead: $('lead'), qSmall: $('q-small'), status: $('status'), progress: $('progress'),
   result: $('result'), scoreNum: $('score'), verdict: $('verdict'), curve: $('curve'), diag: $('diag'),
-  notch: $('opt-notch'), aec: $('opt-aec'), speak: $('opt-speak'),
+  notch: $('opt-notch'), aec: $('opt-aec'), speak: $('opt-speak'), autoLag: $('opt-autolag'), lag: $('opt-lag'), lagOut: $('opt-lag-out'),
 };
-// うたの速さは端末に覚えておく（使えないときは標準で動く）
-const SPEED_KEY = 'hamori-game.speed.v1';
+// うたの速さは端末に覚えておく（使えないときは標準で動く）。v0.5.0 で速さの値を変えたのでキーを変えた
+const SPEED_KEY = 'hamori-game.speed.v2';
 function loadSpeed() { try { const v = localStorage.getItem(SPEED_KEY); return SONG_SPEEDS.some((x) => x.id === v) ? v : DEFAULT_SPEED; } catch (_) { return DEFAULT_SPEED; } }
 function saveSpeed(v) { try { localStorage.setItem(SPEED_KEY, v); } catch (_) { /* 保存できなくても続ける */ } }
-const state = { ctx: null, workletReady: false, busy: false, heard: false, take: null, wave: null, level: 1, q: null, lastSpeech: '', speed: loadSpeed() };
+const state = { ctx: null, workletReady: false, busy: false, active: null, cancel: false, sounds: new Set(), heard: false, take: null, wave: null, level: 1, q: null, lastSpeech: '', speed: loadSpeed() };
+
+// ずれの調整（手動）も端末に覚えておく
+const LAG_KEY = 'hamori-game.lag-ms.v1';
+function loadLag() { try { const v = Number(localStorage.getItem(LAG_KEY)); return Number.isFinite(v) ? Math.max(-200, Math.min(400, v)) : 0; } catch (_) { return 0; } }
+function showLag() { el.lagOut.textContent = `${Number(el.lag.value) > 0 ? '+' : ''}${el.lag.value} ms`; }
+el.lag.value = String(loadLag()); showLag();
+el.lag.addEventListener('input', () => { showLag(); try { localStorage.setItem(LAG_KEY, el.lag.value); } catch (_) { /* 保存できなくても続ける */ } });
 
 // ---------- 問題 ----------
 function setQuestion(q) {
@@ -161,6 +179,7 @@ function setQuestion(q) {
   }
   el.hintGrid.replaceChildren(...q.hints.map((h) => {
     const btn = document.createElement('button'); btn.className = 'pill'; btn.dataset.hint = h.id;
+    btn.title = h.interval; // 保護者向け: 何度のハモリか
     const t = document.createElement('b'); t.textContent = `${h.id.startsWith('up') ? '⬆' : '⬇'} ${h.label}`;
     const s = document.createElement('span'); s.textContent = q.key ? `${h.name.split('→').slice(0, 4).join(' ')} …` : h.name;
     btn.append(t, s); btn.addEventListener('click', () => playHint(h, btn));
@@ -200,6 +219,22 @@ function playTone(freq, when, seconds, gain = 0.25) {
   g.gain.linearRampToValueAtTime(0, when + seconds);
   osc.connect(g).connect(ctx.destination);
   osc.start(when); osc.stop(when + seconds + 0.02);
+  track(osc, g);
+}
+/** 鳴らした音を覚えておき、途中で止められるようにする */
+function track(src, gainNode) {
+  const item = { src, gainNode };
+  state.sounds.add(item);
+  src.onended = () => state.sounds.delete(item);
+}
+/** 鳴っている音・予約した音をすべて止める（ぷつっと鳴らないよう 20 ms で小さくしてから） */
+function stopSounds() {
+  const ctx = state.ctx; if (!ctx) return;
+  const now = ctx.currentTime;
+  for (const { src, gainNode } of state.sounds) {
+    try { gainNode.gain.cancelScheduledValues(now); gainNode.gain.setTargetAtTime(0, now, 0.006); src.stop(now + 0.03); } catch (_) { /* もう止まっている */ }
+  }
+  state.sounds.clear();
 }
 /** 出題音（1 音または途中で変わる音）を鳴らす */
 function playQuestion(q, when, gain = 0.25) {
@@ -245,30 +280,37 @@ const SPEECH = {
 };
 
 // ---------- 画面の状態 ----------
+// 動いている操作（① ② ③ お手本）のボタンは押せるまま残し、もう一度押すと止まる。ほかのボタンは押せない
 function setBusy(btn, on) {
-  state.busy = on;
+  state.busy = on; state.active = on ? btn : null;
+  if (on) state.cancel = false;
   for (const b of [el.q, el.rec, el.score]) b.classList.remove('busy');
   for (const b of el.hintGrid.children) b.classList.remove('playing');
   if (on && btn) btn.classList.add(btn.classList.contains('step') ? 'busy' : 'playing');
   refreshButtons();
 }
+/** 動いている操作を止める（そのボタンをもう一度押したとき） */
+function requestCancel() { if (!state.busy || state.cancel) return; state.cancel = true; stopSounds(); }
+/** 動いている操作のボタンなら止めて true を返す。ほかの操作中なら何もしないで true。動いていなければ false */
+function busyGuard(btn) { if (!state.busy) return false; if (state.active === btn) requestCancel(); return true; }
 function refreshButtons() {
-  el.q.disabled = state.busy || !detectPitch; el.next.disabled = state.busy;
-  for (const b of el.hintGrid.children) b.disabled = state.busy || !detectPitch;
+  const off = (b) => state.busy && state.active !== b;
+  el.q.disabled = off(el.q) || !detectPitch; el.next.disabled = state.busy;
+  for (const b of el.hintGrid.children) b.disabled = off(b) || !detectPitch;
   for (const k of LEVEL_IDS) el.lv[k].disabled = state.busy;
   for (const sb of el.songs.children) sb.disabled = state.busy;
   for (const b of el.speeds.querySelectorAll('button')) b.disabled = state.busy;
-  el.rec.disabled = state.busy || !state.heard;
-  el.score.disabled = state.busy || !state.take;
+  el.rec.disabled = off(el.rec) || (!state.busy && !state.heard);
+  el.score.disabled = off(el.score) || (!state.busy && !state.take);
   el.say.disabled = state.busy;
 }
-/** ctx の時刻 tEnd まで、毎フレーム onFrame(いまの時刻) を呼ぶ */
+/** ctx の時刻 tEnd まで、毎フレーム onFrame(いまの時刻) を呼ぶ。止められたら早めに終わる */
 function runUntil(ctx, tEnd, onFrame) {
   return new Promise((resolve) => {
     (function tick() {
       const now = ctx.currentTime;
       if (onFrame) onFrame(now);
-      if (now < tEnd) requestAnimationFrame(tick); else resolve();
+      if (now < tEnd && !state.cancel) requestAnimationFrame(tick); else resolve();
     })();
   });
 }
@@ -277,20 +319,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- ① 出題 ----------
 el.q.addEventListener('click', async () => {
-  if (state.busy) return;
+  if (busyGuard(el.q)) return;
   const ctx = getContext(), q = state.q;
   setBusy(el.q, true); el.status.textContent = `もんだいの音：${q.name}`;
   const t = ctx.currentTime + 0.08;
   playQuestion(q, t);
   await runUntil(ctx, t + q.seconds + 0.05, (now) => setProgress((now - t) / q.seconds));
   setProgress(0);
-  state.heard = true; el.status.textContent = 'つぎは ② ハモる';
+  state.heard = true; el.status.textContent = state.cancel ? 'とめました。つぎは ② ハモる' : 'つぎは ② ハモる';
   setBusy(null, false);
 });
 
 // ---------- お手本（出題音に、えらんだハモリを重ねて聴く） ----------
 async function playHint(h, btn) {
-  if (state.busy) return;
+  if (busyGuard(btn)) return;
   const ctx = getContext(), q = state.q;
   setBusy(btn, true); el.status.textContent = q.key ? `おてほん ${h.label}：${q.name}` : `おてほん ${h.label}：${q.name} に ${h.name}`;
   const t = ctx.currentTime + 0.08;
@@ -310,7 +352,6 @@ async function playHint(h, btn) {
 el.next.addEventListener('click', () => {
   if (state.busy) return;
   setQuestion(pickQuestion(state.level, state.q ? state.q.id : null, Math.random, state.speed));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 for (const k of LEVEL_IDS) el.lv[k].addEventListener('click', () => { if (!state.busy && state.level !== k) setQuestion(k === 3 ? allQuestions(3, state.speed)[0] : pickQuestion(k)); });
 // うたの一覧（えらぶと、そのうたが問題になる）
@@ -334,7 +375,7 @@ el.speeds.append(...SONG_SPEEDS.map((sp) => {
 
 // ---------- ② ハモる（出題音を流しながら録音） ----------
 el.rec.addEventListener('click', async () => {
-  if (state.busy) return;
+  if (busyGuard(el.rec)) return;
   const ctx = getContext(), q = state.q;
   setBusy(el.rec, true); el.status.textContent = 'マイクの じゅんび…';
   let stream;
@@ -350,6 +391,10 @@ el.rec.addEventListener('click', async () => {
     setAudioSession('playback');
     el.status.textContent = 'マイクが つかえません。ブラウザの設定で マイクを ゆるしてください';
     setBusy(null, false); return;
+  }
+  if (state.cancel) { // マイクの準備中に止めた
+    stream.getTracks().forEach((t) => t.stop()); setAudioSession('playback');
+    el.status.textContent = 'やめました'; setBusy(null, false); return;
   }
   const chunks = []; let samples = 0;
   const src = ctx.createMediaStreamSource(stream);
@@ -367,14 +412,16 @@ el.rec.addEventListener('click', async () => {
 
   // マイクが動き出すのを待ってから出題音を予約する
   const tWait = performance.now();
-  while (samples === 0 && performance.now() - tWait < 3000) await wait(20);
+  while (samples === 0 && performance.now() - tWait < 3000 && !state.cancel) await wait(20);
   const samplesAtSchedule = samples;
   const tSched = ctx.currentTime;
   const toneStart = tSched + LEAD;
-  playQuestion(q, toneStart);
+  if (!state.cancel) playQuestion(q, toneStart);
   el.status.textContent = '♪ うたって！';
-  const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
-  await runUntil(ctx, toneStart + q.seconds + 0.45, (now) => setProgress((now - lat - toneStart) / q.seconds));
+  const outLat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+  let inLat = 0;
+  try { inLat = Number(stream.getAudioTracks()[0].getSettings().latency) || 0; } catch (_) { /* 非対応 */ }
+  await runUntil(ctx, toneStart + q.seconds + 0.45, (now) => setProgress((now - outLat - toneStart) / q.seconds));
   setProgress(0);
 
   try { node.port?.postMessage('stop'); } catch (_) { /* ScriptProcessor */ }
@@ -382,9 +429,24 @@ el.rec.addEventListener('click', async () => {
   stream.getTracks().forEach((t) => t.stop());
   setAudioSession('playback');
 
+  if (state.cancel) { // 録音の途中で止めた: この録音は使わない（前の録音があれば、それは残す）
+    el.status.textContent = state.take ? 'やめました（③ は まえの ろくおん）' : 'やめました';
+    setBusy(null, false); return;
+  }
   const pcm = new Float32Array(samples); let o = 0;
   for (const c of chunks) { pcm.set(c, o); o += c.length; }
-  state.take = { q, pcm, sampleRate: ctx.sampleRate, toneOffset: samplesAtSchedule / ctx.sampleRate + (toneStart - tSched) + lat, aec: el.aec.checked, latency: lat };
+  const sr = ctx.sampleRate;
+  // 録音の中で出題音が始まった時刻。ずれがゼロなら tPlan。
+  //  1) 自動: マイクに入った出題音の鳴り始めを探す（声と同じ遅れで録音されているので、いちばん正確）
+  //  2) はかれないとき: ブラウザが返す遅れ（出力＋入力）＋ 手動の調整
+  const tPlan = samplesAtSchedule / sr + (toneStart - tSched);
+  const onset = el.autoLag.checked && !el.aec.checked ? findToneOnset(pcm, sr, q.notes[0].fRef, tPlan) : { ok: false, reason: el.aec.checked ? 'エコーキャンセル入' : '自動 切' };
+  const manual = Number(el.lag.value) / 1000;
+  const toneOffset = onset.ok ? onset.offset : tPlan + outLat + inLat + manual;
+  state.take = {
+    q, pcm, sampleRate: sr, toneOffset, aec: el.aec.checked,
+    lag: { ms: Math.round((toneOffset - tPlan) * 1000), auto: onset.ok, reason: onset.reason || '', snrDb: onset.snrDb, estimateMs: Math.round((outLat + inLat) * 1000), manualMs: Math.round(manual * 1000) },
+  };
   el.result.hidden = true;
   el.status.textContent = samples ? 'ろくおん できました。③ さいてん へ' : 'ろくおん できませんでした。もういちど';
   if (!samples) state.take = null;
@@ -460,21 +522,22 @@ function showResult(r, take) {
     ['出題音の回り込み（マイクに入った音・目安）', db(r.levels.ref)],
     ['それ以外の音（声・雑音）', db(r.levels.rest)],
     ['出題音をけずる／エコーキャンセル', `${r.useNotch ? '入' : '切'} ／ ${take.aec ? '入' : '切'}`],
-    ['想定した音の遅れ・解析時間', `${Math.round(take.latency * 1000)} ms ・ ${Math.round(r.ms)} ms`],
+    ['音のずれ（声が録音に入るまでの遅れ）', take.lag.auto ? `${take.lag.ms} ms（自動で はかった）` : `${take.lag.ms} ms（見積もり ${take.lag.estimateMs}＋調整 ${take.lag.manualMs}。はかれなかった: ${take.lag.reason}）`],
+    ['解析時間', `${Math.round(r.ms)} ms`],
   ];
   el.diag.replaceChildren(...rows.map(([k, v]) => { const tr = document.createElement('tr'); const a = document.createElement('td'); const b = document.createElement('td'); a.textContent = k; b.textContent = v; tr.append(a, b); return tr; }));
   el.result.hidden = false;
 }
 
 el.score.addEventListener('click', async () => {
-  if (state.busy || !state.take) return;
+  if (busyGuard(el.score) || !state.take) return;
   unlockSpeech();
   const ctx = getContext(); const take = state.take, q = take.q;
   setBusy(el.score, true); el.status.textContent = 'かさねた音を ながしています…';
   const r = analyse(take);
   window.__lastResult = {
     verdict: r.verdict, score: r.score, voicedRatio: r.voicedRatio, hitRatio: r.hitRatio, unisonRatio: r.unisonRatio,
-    levels: r.levels, toneOffset: take.toneOffset, questionId: q.id,
+    levels: r.levels, toneOffset: take.toneOffset, questionId: q.id, lag: take.lag,
     segments: r.segments.map((s) => ({ name: s.note.name, judged: s.judged, score: s.j.score, medianHz: s.j.medianHz, nearestName: s.j.nearestName, nearestDev: s.j.nearestDev })),
   };
   // 出題音と録音を、録音したときと同じ位置関係で重ねる
@@ -484,14 +547,15 @@ el.score.addEventListener('click', async () => {
   const t = ctx.currentTime + 0.1;
   playQuestion(q, t, 0.18);
   s.start(t, Math.max(0, take.toneOffset), q.seconds + 0.3);
+  track(s, g);
   await runUntil(ctx, t + q.seconds + 0.3, (now) => setProgress((now - t) / q.seconds));
   setProgress(0);
+  // 途中で止めても点数は出す。画面は動かさない（点数は ③ のすぐ下のここにも出す）
   showResult(r, take);
   state.lastSpeech = SPEECH[r.verdict](r.score);
   if (el.speak.checked) speak(state.lastSpeech);
-  el.status.textContent = '② で もういちど、🎲 で つぎの もんだい';
+  el.status.textContent = `${r.score} 点 ${VERDICT[r.verdict]}（くわしくは したに）`;
   setBusy(null, false);
-  el.result.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 el.say.addEventListener('click', () => { if (state.lastSpeech) speak(state.lastSpeech); });
