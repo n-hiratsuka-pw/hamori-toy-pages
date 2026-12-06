@@ -12,8 +12,14 @@
     html, body { margin: 0; }
     body { background: var(--bg); color: var(--ink); font-family: "Hiragino Maru Gothic ProN", "Noto Sans JP", system-ui, sans-serif; touch-action: manipulation; }
     main { max-width: 520px; margin: 0 auto; padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 14px; }
-    h1 { font-size: 20px; margin: 4px 0 0; display: flex; align-items: center; gap: 10px; }
-    .badge { font-size: 14px; background: var(--ink); color: #fff; border-radius: 999px; padding: 4px 12px; }
+    h1 { font-size: 20px; margin: 4px 0 0; }
+    .levels { display: flex; gap: 8px; }
+    .levels button { flex: 1; border: 2px solid var(--ink); background: transparent; color: var(--ink); border-radius: 999px; padding: 8px 10px; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .levels button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+    .levels button:disabled { opacity: .4; cursor: default; }
+    .songs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .songs[hidden] { display: none; }
+    .songs .pill[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
     .sub { font-size: 14px; color: var(--muted); margin: 0; min-height: 2.8em; }
     .sub b { color: var(--ink); font-size: 17px; }
     .step { display: flex; align-items: center; gap: 12px; width: 100%; border: none; border-radius: 20px; padding: 16px 18px; font: inherit; font-size: 22px; font-weight: 700; color: #fff; box-shadow: 0 6px 0 rgba(0,0,0,.12); cursor: pointer; text-align: left; }
@@ -26,16 +32,15 @@
     .step.busy { animation: pulse 1s infinite; }
     @keyframes pulse { 50% { filter: brightness(.88); } }
     @media (prefers-reduced-motion: reduce) { .step.busy { animation: none; outline: 4px solid var(--ink); } }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; }
     .pill { border: 2px solid var(--line); background: var(--panel); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
     .pill:disabled { opacity: .4; cursor: default; }
-    /* カウント（メトロノーム）: 4 つの丸が順に点き、5 つ目の ♪ で歌い出す */
-    #count { display: flex; justify-content: center; align-items: center; gap: 14px; height: 56px; }
-    #count[hidden] { display: none; }
-    #count span { width: 40px; height: 40px; border-radius: 50%; background: var(--line); display: grid; place-items: center; font-size: 22px; font-weight: 800; color: transparent; }
-    #count span.on { background: var(--ink); color: #fff; }
-    #count span.go { width: 56px; height: 56px; background: var(--line); color: var(--muted); font-size: 30px; }
-    #count span.go.on { background: var(--rec); color: #fff; }
+    .pill.playing { border-color: var(--ink); }
+    .hints { background: var(--panel); border-radius: 18px; padding: 12px 14px; }
+    .hints h2 { font-size: 14px; margin: 0 0 8px; }
+    .hints .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .hints .pill { text-align: left; border-radius: 14px; padding: 8px 12px; min-width: 0; }
+    .hints .pill b { display: block; font-size: 15px; }
+    .hints .pill span { font-size: 13px; color: var(--muted); }
     .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
     .bar > div { height: 100%; width: 0; background: var(--ink); }
     #status { min-height: 1.4em; font-size: 15px; margin: 0; }
@@ -55,18 +60,26 @@
 </head>
 <body>
 <main>
-  <h1>ハモリゲーム <span class="badge" id="level">レベル 1</span></h1>
+  <h1>ハモリゲーム</h1>
+  <div class="levels" role="group" aria-label="レベル">
+    <button id="btn-lv1" aria-pressed="true">レベル 1</button>
+    <button id="btn-lv2" aria-pressed="false">レベル 2</button>
+    <button id="btn-lv3" aria-pressed="false">🎵 うた</button>
+  </div>
+  <div class="songs" id="songs" role="group" aria-label="うたを えらぶ" hidden></div>
   <p class="sub" id="lead"></p>
 
-  <button id="btn-q" class="step"><span class="n">1</span><span>もんだいを きく<small id="q-small">音が 3 秒 ながれます</small></span></button>
-  <div class="row">
-    <button id="btn-hint" class="pill">💡 おてほん</button>
-    <button id="btn-next" class="pill">🎲 つぎの もんだい</button>
-  </div>
-  <button id="btn-rec" class="step" disabled><span class="n">2</span><span>ハモる<small>カウント 4 つの あとに うたう（ろくおん）</small></span></button>
-  <button id="btn-score" class="step" disabled><span class="n">3</span><span>さいてん<small>かさねた音を きいて 点数を みる</small></span></button>
+  <button id="btn-q" class="step"><span class="n">1</span><span>もんだいを きく<small id="q-small"></small></span></button>
 
-  <div id="count" hidden aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span class="go">♪</span></div>
+  <section class="hints" aria-label="おてほん">
+    <h2>💡 おてほん（どれを うたっても あたり）</h2>
+    <div class="grid" id="hint-grid"></div>
+  </section>
+
+  <button id="btn-rec" class="step" disabled><span class="n">2</span><span>ハモる<small>音が ながれている あいだ うたう（ろくおん）</small></span></button>
+  <button id="btn-score" class="step" disabled><span class="n">3</span><span>さいてん<small>かさねた音を きいて 点数を みる</small></span></button>
+  <button id="btn-next" class="pill" style="align-self:flex-start">🎲 つぎの もんだい</button>
+
   <div class="bar" aria-hidden="true"><div id="progress"></div></div>
   <p id="status" role="status" aria-live="polite"></p>
 
@@ -76,8 +89,8 @@
       <button id="btn-say" class="pill" aria-label="点数を もういちど よみあげる">🔊 もういちど</button>
     </div>
     <div id="verdict"></div>
-    <canvas id="curve" width="960" height="420" aria-label="声の高さの記録"></canvas>
-    <p class="note" id="curve-note"></p>
+    <canvas id="curve" width="960" height="460" aria-label="声の高さの記録"></canvas>
+    <p class="note">横＝時間、縦＝もんだいの音からの高さ。赤い点（声）が緑の帯に入っていれば当たり、灰色の帯は「つられ」。</p>
     <table id="diag"></table>
   </section>
 
@@ -88,12 +101,12 @@
     <label class="opt"><input type="checkbox" id="opt-aec"><span>ブラウザのエコーキャンセルを使う<br><span class="note">端末の機能で出題音を消します。歌声まで削る機種があります（標準：切）</span></span></label>
     <p class="note">まず「何もうたわずに ②→③」を試すと、出題音だけで誤判定しないか確認できます。</p>
   </details>
-  <p class="note"><span id="ver">hamori-game 検証版 0.2.0</span> ・ 録音した声は端末の外に出ません</p>
+  <p class="note"><span id="ver">hamori-game 検証版 0.3.0</span> ・ 録音した声は端末の外に出ません</p>
 </main>
 
 <script type="module">
-import { judgeHarmony, notchReference, foldedCents } from './judge.js';
-import { makeQuestion, pickQuestion } from './questions.js';
+import { analyseTake, foldedCents } from './judge.js';
+import { allQuestions, makeQuestion, pickQuestion, midiToHz } from './questions.js';
 
 // ピッチ検出と録音用 worklet は hamori-toy のものを使う（コピーを持たない）。
 //  - 配信先: workflow が hamori-toy/app の pitch.js と recorder-worklet.js をこのフォルダへ置く
@@ -106,31 +119,42 @@ for (const base of SHARED) {
 }
 
 // ---------- 定数 ----------
-const LEVEL = 1;
-const LEAD = 0.30;         // 録音開始から最初のカウントまでの間（秒）
-const COUNT_BEATS = 4;     // カウントの数
-const BEAT = 0.5;          // カウントの間隔（秒）＝ テンポ 120
-const SKIP_HEAD = 0.5;     // 歌い出しの猶予（判定に入れない）
-const PRE_ROLL = 0.2;      // 解析に使う、出題音より前の長さ（カウントの音は解析に入れない）
+const LEAD = 0.30;         // 録音開始から出題音までの間（秒）
+const HINT_DELAY = 1.0;    // お手本（レベル 1・2）で、重ねる音が入るまでの間。うたは頭から重ねる
+const LEVEL_IDS = [1, 2, 3];
 
 const $ = (id) => document.getElementById(id);
 const el = {
-  q: $('btn-q'), hint: $('btn-hint'), next: $('btn-next'), rec: $('btn-rec'), score: $('btn-score'), say: $('btn-say'),
-  lead: $('lead'), qSmall: $('q-small'), level: $('level'), count: $('count'), status: $('status'), progress: $('progress'),
-  result: $('result'), scoreNum: $('score'), verdict: $('verdict'), curve: $('curve'), curveNote: $('curve-note'), diag: $('diag'),
+  q: $('btn-q'), next: $('btn-next'), rec: $('btn-rec'), score: $('btn-score'), say: $('btn-say'),
+  lv: { 1: $('btn-lv1'), 2: $('btn-lv2'), 3: $('btn-lv3') }, songs: $('songs'), hintGrid: $('hint-grid'),
+  lead: $('lead'), qSmall: $('q-small'), status: $('status'), progress: $('progress'),
+  result: $('result'), scoreNum: $('score'), verdict: $('verdict'), curve: $('curve'), diag: $('diag'),
   notch: $('opt-notch'), aec: $('opt-aec'), speak: $('opt-speak'),
 };
-const state = { ctx: null, workletReady: false, busy: false, heard: false, take: null, wave: null, q: null, lastSpeech: '' };
+const state = { ctx: null, workletReady: false, busy: false, heard: false, take: null, wave: null, level: 1, q: null, lastSpeech: '' };
 
 // ---------- 問題 ----------
 function setQuestion(q) {
-  state.q = q; state.heard = false; state.take = null;
-  el.level.textContent = q.levelName;
-  el.lead.replaceChildren();
+  state.q = q; state.level = q.level; state.heard = false; state.take = null;
+  for (const k of LEVEL_IDS) el.lv[k].setAttribute('aria-pressed', String(k === q.level));
+  el.songs.hidden = !q.key;
+  for (const sb of el.songs.children) sb.setAttribute('aria-pressed', String(sb.dataset.id === q.id));
   const b = (t) => { const e = document.createElement('b'); e.textContent = t; return e; };
-  el.lead.append('もんだいの音は ', b(q.rootName), `（${q.seconds} 秒）。いっしょに `, b(q.targetNames.join(' か ')), ' を うたえたら ハモリ成功。');
-  el.qSmall.textContent = `${q.rootName}の音が ${q.seconds} 秒 ながれます`;
-  el.hint.textContent = `💡 おてほん（${q.rootName}＋${q.hintName}）`;
+  if (q.key) {
+    el.lead.replaceChildren('もんだいは ', b(`${q.icon} ${q.name}`), `（はじめの ところ・${q.notes.map((n) => n.name).join(' ')}）。おてほんの どれかの ように 音を かさねたら ハモリ成功。`);
+    el.qSmall.textContent = `${q.name}の はじめが ながれます（${Math.round(q.seconds)} 秒）`;
+  } else {
+    const len = q.notes.length > 1 ? `${q.notes[0].seconds} 秒ずつ` : `${q.seconds} 秒`;
+    el.lead.replaceChildren('もんだいの音は ', b(q.name), `（${len}）。おてほんの どれかの ように 音を かさねたら ハモリ成功。`);
+    el.qSmall.textContent = q.notes.length > 1 ? `${q.name}（とちゅうで 音が かわります）` : `${q.name}の音が ${q.seconds} 秒 ながれます`;
+  }
+  el.hintGrid.replaceChildren(...q.hints.map((h) => {
+    const btn = document.createElement('button'); btn.className = 'pill'; btn.dataset.hint = h.id;
+    const t = document.createElement('b'); t.textContent = `${h.id.startsWith('up') ? '⬆' : '⬇'} ${h.label}`;
+    const s = document.createElement('span'); s.textContent = q.key ? `${h.name.split('→').slice(0, 4).join(' ')} …` : h.name;
+    btn.append(t, s); btn.addEventListener('click', () => playHint(h, btn));
+    return btn;
+  }));
   el.result.hidden = true; el.status.textContent = '';
   refreshButtons();
 }
@@ -152,7 +176,7 @@ function getContext() {
   return state.ctx;
 }
 
-/** 出題音を鳴らす */
+/** 1 音を鳴らす */
 function playTone(freq, when, seconds, gain = 0.25) {
   const ctx = state.ctx;
   const osc = ctx.createOscillator();
@@ -166,17 +190,10 @@ function playTone(freq, when, seconds, gain = 0.25) {
   osc.connect(g).connect(ctx.destination);
   osc.start(when); osc.stop(when + seconds + 0.02);
 }
-
-/** メトロノームの 1 打（音程を感じにくい、短い「コッ」という音） */
-function playClick(when, gain = 0.35) {
-  const ctx = state.ctx;
-  const osc = ctx.createOscillator();
-  osc.type = 'square'; osc.frequency.setValueAtTime(1900, when); osc.frequency.exponentialRampToValueAtTime(900, when + 0.03);
-  const g = ctx.createGain();
-  g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(gain, when + 0.002); g.gain.exponentialRampToValueAtTime(0.001, when + 0.05);
-  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
-  osc.connect(g).connect(hp).connect(ctx.destination);
-  osc.start(when); osc.stop(when + 0.07);
+/** 出題音（1 音または途中で変わる音）を鳴らす */
+function playQuestion(q, when, gain = 0.25) {
+  let t = when;
+  for (const n of q.notes) { playTone(n.fRef, t, n.seconds, gain); t += n.seconds; }
 }
 
 // ---------- 読み上げ（端末の読み上げ機能。お姉さんの声・元気よく） ----------
@@ -217,9 +234,18 @@ const SPEECH = {
 };
 
 // ---------- 画面の状態 ----------
-function setBusy(btn, on) { state.busy = on; for (const b of [el.q, el.rec, el.score]) b.classList.remove('busy'); if (on && btn) btn.classList.add('busy'); refreshButtons(); }
+function setBusy(btn, on) {
+  state.busy = on;
+  for (const b of [el.q, el.rec, el.score]) b.classList.remove('busy');
+  for (const b of el.hintGrid.children) b.classList.remove('playing');
+  if (on && btn) btn.classList.add(btn.classList.contains('step') ? 'busy' : 'playing');
+  refreshButtons();
+}
 function refreshButtons() {
-  el.q.disabled = state.busy || !detectPitch; el.hint.disabled = state.busy || !detectPitch; el.next.disabled = state.busy;
+  el.q.disabled = state.busy || !detectPitch; el.next.disabled = state.busy;
+  for (const b of el.hintGrid.children) b.disabled = state.busy || !detectPitch;
+  for (const k of LEVEL_IDS) el.lv[k].disabled = state.busy;
+  for (const sb of el.songs.children) sb.disabled = state.busy;
   el.rec.disabled = state.busy || !state.heard;
   el.score.disabled = state.busy || !state.take;
   el.say.disabled = state.busy;
@@ -241,38 +267,49 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 el.q.addEventListener('click', async () => {
   if (state.busy) return;
   const ctx = getContext(), q = state.q;
-  setBusy(el.q, true); el.status.textContent = `もんだいの音：${q.rootName}`;
+  setBusy(el.q, true); el.status.textContent = `もんだいの音：${q.name}`;
   const t = ctx.currentTime + 0.08;
-  playTone(q.fRef, t, q.seconds);
+  playQuestion(q, t);
   await runUntil(ctx, t + q.seconds + 0.05, (now) => setProgress((now - t) / q.seconds));
   setProgress(0);
   state.heard = true; el.status.textContent = 'つぎは ② ハモる';
   setBusy(null, false);
 });
 
-el.hint.addEventListener('click', async () => {
+// ---------- お手本（出題音に、えらんだハモリを重ねて聴く） ----------
+async function playHint(h, btn) {
   if (state.busy) return;
   const ctx = getContext(), q = state.q;
-  setBusy(null, true); el.status.textContent = `おてほん：${q.rootName} と ${q.hintName}`;
+  setBusy(btn, true); el.status.textContent = q.key ? `おてほん ${h.label}：${q.name}` : `おてほん ${h.label}：${q.name} に ${h.name}`;
   const t = ctx.currentTime + 0.08;
-  playTone(q.fRef, t, 3); playTone(q.fRef * Math.pow(2, q.hintCents / 1200), t + 1, 2, 0.2);
-  await runUntil(ctx, t + 3.05, (now) => setProgress((now - t) / 3));
+  playQuestion(q, t);
+  let s = t;
+  const delay = q.key ? 0 : HINT_DELAY; // レベル 1・2 は、重ねる音が少し遅れて入る（先に出題音だけが聞こえる）
+  q.notes.forEach((n, k) => {
+    const from = Math.max(s, t + delay), to = s + n.seconds;
+    if (to - from > 0.3) playTone(midiToHz(h.midis[k]), from, to - from, 0.2);
+    s = to;
+  });
+  await runUntil(ctx, t + q.seconds + 0.05, (now) => setProgress((now - t) / q.seconds));
   setProgress(0); el.status.textContent = '';
   setBusy(null, false);
-});
+}
 
 el.next.addEventListener('click', () => {
   if (state.busy) return;
-  setQuestion(pickQuestion(LEVEL, state.q ? state.q.rootMidi : null));
+  setQuestion(pickQuestion(state.level, state.q ? state.q.id : null));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
+for (const k of LEVEL_IDS) el.lv[k].addEventListener('click', () => { if (!state.busy && state.level !== k) setQuestion(k === 3 ? allQuestions(3)[0] : pickQuestion(k)); });
+// うたの一覧（えらぶと、そのうたが問題になる）
+el.songs.replaceChildren(...allQuestions(3).map((sq) => {
+  const btn = document.createElement('button'); btn.className = 'pill'; btn.dataset.id = sq.id; btn.textContent = `${sq.icon} ${sq.name}`;
+  btn.setAttribute('aria-pressed', 'false');
+  btn.addEventListener('click', () => { if (!state.busy) setQuestion(makeQuestion(3, sq.key)); });
+  return btn;
+}));
 
-// ---------- ② ハモる（カウント → 出題音を流しながら録音） ----------
-function showCount(n) { // n: 0=なし、1〜4=カウント、5=歌い出し
-  const dots = el.count.children;
-  for (let i = 0; i < dots.length; i++) dots[i].classList.toggle('on', i < n);
-}
-
+// ---------- ② ハモる（出題音を流しながら録音） ----------
 el.rec.addEventListener('click', async () => {
   if (state.busy) return;
   const ctx = getContext(), q = state.q;
@@ -305,29 +342,17 @@ el.rec.addEventListener('click', async () => {
   }
   src.connect(node); node.connect(silent);
 
-  // マイクが動き出すのを待ってから、カウントと出題音を予約する
+  // マイクが動き出すのを待ってから出題音を予約する
   const tWait = performance.now();
   while (samples === 0 && performance.now() - tWait < 3000) await wait(20);
   const samplesAtSchedule = samples;
   const tSched = ctx.currentTime;
-  const tCount = tSched + LEAD;                    // 1 つ目のカウント
-  const toneStart = tCount + COUNT_BEATS * BEAT;   // 5 拍目で出題音
-  for (let k = 0; k < COUNT_BEATS; k++) playClick(tCount + k * BEAT);
-  playTone(q.fRef, toneStart, q.seconds);
-
-  el.count.hidden = false; showCount(0);
-  const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0); // 画面の表示を、音が実際に出る時刻に合わせる
-  let shown = -1;
-  await runUntil(ctx, toneStart + q.seconds + 0.45, (now) => {
-    const t = now - lat;
-    const n = t < tCount ? 0 : t < toneStart ? Math.floor((t - tCount) / BEAT) + 1 : COUNT_BEATS + 1;
-    if (n !== shown) {
-      shown = n; showCount(n);
-      el.status.textContent = n === 0 ? 'よーい…' : n <= COUNT_BEATS ? String(n) : `♪ うたって！（${q.targetNames.join(' か ')}）`;
-    }
-    setProgress((t - toneStart) / q.seconds);
-  });
-  setProgress(0); el.count.hidden = true;
+  const toneStart = tSched + LEAD;
+  playQuestion(q, toneStart);
+  el.status.textContent = '♪ うたって！';
+  const lat = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+  await runUntil(ctx, toneStart + q.seconds + 0.45, (now) => setProgress((now - lat - toneStart) / q.seconds));
+  setProgress(0);
 
   try { node.port?.postMessage('stop'); } catch (_) { /* ScriptProcessor */ }
   try { src.disconnect(); node.disconnect(); silent.disconnect(); } catch (_) { /* noop */ }
@@ -344,26 +369,16 @@ el.rec.addEventListener('click', async () => {
 });
 
 // ---------- ③ 採点（重ねて再生＋判定＋読み上げ） ----------
-function rms(x, a, b) { let s = 0; a = Math.max(0, a | 0); b = Math.min(x.length, b | 0); for (let i = a; i < b; i++) s += x[i] * x[i]; return b > a ? Math.sqrt(s / (b - a)) : 0; }
 const db = (v) => (v > 1e-7 ? (20 * Math.log10(v)).toFixed(1) + ' dB' : '—');
 
 function analyse(take) {
-  const { q, pcm, sampleRate: sr, toneOffset } = take;
-  const useNotch = el.notch.checked;
-  // カウントの音が入った部分は使わない（出題音の少し前から後ろだけを解析する）
-  const seg0 = Math.max(0, Math.floor((toneOffset - PRE_ROLL) * sr));
-  const seg = pcm.subarray(seg0);
-  const notched = notchReference(seg, sr, q.fRef);
   const t0 = performance.now();
-  const track = detectPitch(useNotch ? notched : seg, sr);
-  const ms = performance.now() - t0;
-  for (let i = 0; i < track.times.length; i++) track.times[i] += seg0 / sr; // 録音全体の時刻に戻す
-  const tStart = toneOffset + SKIP_HEAD, tEnd = toneOffset + q.seconds;
-  const j = judgeHarmony(track, q.fRef, { tStart, tEnd, targets: q.targets, tol: q.tol });
-  const a = tStart * sr - seg0, b = tEnd * sr - seg0;
-  const raw = rms(seg, a, b), rest = rms(notched, a, b);
-  const ref = Math.sqrt(Math.max(0, raw * raw - rest * rest));
-  return { track, j, useNotch, levels: { raw, rest, ref }, ms };
+  const r = analyseTake({
+    pcm: take.pcm, sampleRate: take.sampleRate, toneOffset: take.toneOffset, notes: take.q.notes, tol: take.q.tol,
+    detectPitch, useNotch: el.notch.checked,
+  });
+  r.ms = performance.now() - t0;
+  return r;
 }
 
 const VERDICT = {
@@ -374,40 +389,51 @@ function drawCurve(r, take) {
   const q = take.q;
   const cv = el.curve, g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
-  const padL = 132, padR = 12, padT = 14, padB = 14;
+  const padL = 12, padR = 12, padT = 14, padB = 14;
   const cMin = -150, cMax = 1050; // 出題音から -1.5 半音 〜 +10.5 半音（オクターブは畳む）
   const y = (c) => padT + (1 - (c - cMin) / (cMax - cMin)) * (H - padT - padB);
   const x = (t) => padL + ((t - take.toneOffset) / q.seconds) * (W - padL - padR);
-  const band = (c, color) => { g.fillStyle = color; g.fillRect(padL, y(c + q.tol), W - padL - padR, y(c - q.tol) - y(c + q.tol)); };
-  band(0, '#e3e0d8'); for (const t of q.targets) band(t, '#bfe8c9');
-  g.font = 'bold 40px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = '#3a2e1f';
-  g.fillText(q.rootName, 14, y(0));
-  q.targets.forEach((c, i) => g.fillText(q.targetNames[i], 14, y(c)));
-  g.fillStyle = 'rgba(58,46,31,.12)'; g.fillRect(padL, padT, x(take.toneOffset + SKIP_HEAD) - padL, H - padT - padB); // 判定に入れない区間
-  g.fillStyle = '#e14e4e';
-  for (let i = 0; i < r.track.f0.length; i++) {
-    const f = r.track.f0[i], t = r.track.times[i];
-    if (!(f > 0) || t < take.toneOffset || t > take.toneOffset + q.seconds) continue;
-    let c = foldedCents(f, q.fRef); if (c > cMax) c -= 1200;
-    g.beginPath(); g.arc(x(t), y(c), 5, 0, Math.PI * 2); g.fill();
+  g.textBaseline = 'middle';
+  for (const s of r.segments) {
+    const x0 = x(s.segStart), x1 = x(s.segEnd), gap = 3;
+    const band = (c, color) => { g.fillStyle = color; g.fillRect(x0 + gap, y(c + q.tol), x1 - x0 - gap * 2, y(c - q.tol) - y(c + q.tol)); };
+    band(0, '#e3e0d8'); for (const t of s.note.targets) band(t.cents, '#bfe8c9');
+    // 判定に入れない区間（歌い出し・音が変わる前後）
+    g.fillStyle = 'rgba(58,46,31,.10)';
+    g.fillRect(x0, padT, x(s.tStart) - x0, H - padT - padB);
+    if (s.tEnd < s.segEnd) g.fillRect(x(s.tEnd), padT, x1 - x(s.tEnd), H - padT - padB);
+    // 音名（その区間の帯の左端に書く。幅のせまい音は出題音の名前だけ）
+    const wide = x1 - x0 >= 100, size = q.notes.length > 2 ? 26 : 34;
+    g.font = `bold ${size}px system-ui, sans-serif`; g.fillStyle = '#3a2e1f';
+    g.fillText(s.note.name, x0 + (wide ? 10 : 4), y(0));
+    if (wide) for (const t of s.note.targets) g.fillText(t.name, x0 + 10, y(t.cents));
+    g.fillStyle = '#e14e4e';
+    for (let i = 0; i < s.track.f0.length; i++) {
+      const f = s.track.f0[i], t = s.track.times[i];
+      if (!(f > 0) || t < s.segStart || t >= s.segEnd) continue;
+      let c = foldedCents(f, s.note.fRef); if (c > cMax) c -= 1200;
+      g.beginPath(); g.arc(x(t), y(c), 5, 0, Math.PI * 2); g.fill();
+    }
   }
 }
 
 function showResult(r, take) {
-  const j = r.j, q = take.q;
-  el.scoreNum.firstChild.textContent = String(j.score);
-  el.verdict.textContent = VERDICT[j.verdict];
+  const q = take.q;
+  el.scoreNum.firstChild.textContent = String(r.score);
+  el.verdict.textContent = VERDICT[r.verdict];
   drawCurve(r, take);
-  el.curveNote.textContent = `横＝時間、縦＝${q.rootName}からの音程。緑の帯（${q.targetNames.join('・')}）に入っていれば当たり、灰色の帯（${q.rootName}）は「つられ」。`;
   const pct = (v) => Math.round(v * 100) + '%';
   const sign = (v) => (v >= 0 ? '+' : '') + Math.round(v);
   const rows = [
-    ['もんだい', `${q.levelName}・${q.rootName}（${q.fRef.toFixed(1)} Hz）`],
-    ['声が検出できた割合', pct(j.voicedRatio)],
-    ['声の高さ（中央値）', j.medianHz ? j.medianHz.toFixed(1) + ' Hz' : '—'],
-    [`${q.rootName}との音程（オクターブ無視）`, j.medianHz ? `${j.nearestName} ${sign(j.nearestDev)} セント` : '—'],
-    [`${q.targetNames.join('・')}に入っていた割合（＝点数）`, pct(j.hitRatio)],
-    ['もんだいと同じ音だった割合（つられ）', pct(j.unisonRatio)],
+    ['もんだい', `${q.levelName}・${q.name}`],
+    ['声が検出できた割合', pct(r.voicedRatio)],
+    ...(r.segments.length <= 2
+      ? r.segments.map((s) => [`${s.note.name}（${s.note.fRef.toFixed(1)} Hz）のときの声`,
+        s.j.medianHz ? `${s.j.medianHz.toFixed(1)} Hz・${s.j.nearestName} ${sign(s.j.nearestDev)} セント` : '—'])
+      : [['1 音ごと（○ あたり・△ すこし・× はずれ・− 判定しない短い音）',
+        r.segments.map((s) => (!s.judged ? '−' : s.j.hitRatio >= 0.5 ? '○' : s.j.hitRatio > 0 ? '△' : '×')).join(' ')]]),
+    ['おてほんの音に入っていた割合（＝点数）', pct(r.hitRatio)],
+    ['もんだいと同じ音だった割合（つられ）', pct(r.unisonRatio)],
     ['出題音の回り込み（マイクに入った音・目安）', db(r.levels.ref)],
     ['それ以外の音（声・雑音）', db(r.levels.rest)],
     ['出題音をけずる／エコーキャンセル', `${r.useNotch ? '入' : '切'} ／ ${take.aec ? '入' : '切'}`],
@@ -423,18 +449,22 @@ el.score.addEventListener('click', async () => {
   const ctx = getContext(); const take = state.take, q = take.q;
   setBusy(el.score, true); el.status.textContent = 'かさねた音を ながしています…';
   const r = analyse(take);
-  window.__lastResult = { ...r.j, levels: r.levels, toneOffset: take.toneOffset, rootMidi: q.rootMidi };
-  // 出題音と録音を、録音したときと同じ位置関係で重ねる（カウントは流さない）
+  window.__lastResult = {
+    verdict: r.verdict, score: r.score, voicedRatio: r.voicedRatio, hitRatio: r.hitRatio, unisonRatio: r.unisonRatio,
+    levels: r.levels, toneOffset: take.toneOffset, questionId: q.id,
+    segments: r.segments.map((s) => ({ name: s.note.name, judged: s.judged, score: s.j.score, medianHz: s.j.medianHz, nearestName: s.j.nearestName, nearestDev: s.j.nearestDev })),
+  };
+  // 出題音と録音を、録音したときと同じ位置関係で重ねる
   const buf = ctx.createBuffer(1, take.pcm.length, take.sampleRate); buf.copyToChannel(take.pcm, 0);
   const s = ctx.createBufferSource(); s.buffer = buf;
   const g = ctx.createGain(); g.gain.value = 1.2; s.connect(g).connect(ctx.destination);
   const t = ctx.currentTime + 0.1;
-  playTone(q.fRef, t, q.seconds, 0.18);
+  playQuestion(q, t, 0.18);
   s.start(t, Math.max(0, take.toneOffset), q.seconds + 0.3);
   await runUntil(ctx, t + q.seconds + 0.3, (now) => setProgress((now - t) / q.seconds));
   setProgress(0);
   showResult(r, take);
-  state.lastSpeech = SPEECH[r.j.verdict](r.j.score);
+  state.lastSpeech = SPEECH[r.verdict](r.score);
   if (el.speak.checked) speak(state.lastSpeech);
   el.status.textContent = '② で もういちど、🎲 で つぎの もんだい';
   setBusy(null, false);
@@ -444,9 +474,9 @@ el.score.addEventListener('click', async () => {
 el.say.addEventListener('click', () => { if (state.lastSpeech) speak(state.lastSpeech); });
 
 // ---------- はじめに ----------
-// テスト・確認用: 出題音を指定する（window.__game.setRoot(60) でド）
-window.__game = { setRoot: (midi) => setQuestion(makeQuestion(LEVEL, midi)), get question() { return state.q; } };
-setQuestion(pickQuestion(LEVEL));
+// テスト・確認用: 問題を指定する（window.__game.set(1, [60]) でレベル 1 のド、set(2, [60, 62]) でレベル 2 のド→レ、set(3, 'kaeru') でうた）
+window.__game = { set: (level, spec) => setQuestion(makeQuestion(level, spec)), get question() { return state.q; } };
+setQuestion(pickQuestion(1));
 if (!detectPitch) el.status.textContent = 'よみこみに しっぱいしました（pitch.js が見つかりません）';
 
 // 配信版ではコミット ID と日付を表示する（端末が最新版を開いているかの確認用）
